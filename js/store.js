@@ -4,6 +4,7 @@
   const L = window.YaoLogic;
   const DEMO_KEY = 'yao-finance-demo-v1';
   const QUEUE_KEY = 'yao-finance-offline-queue-v1';
+  const SNAPSHOT_KEY = 'yao-finance-snapshot-v1';
 
   function uid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -189,6 +190,10 @@
       this.state = seedState();
       this.persist();
     }
+    async clearRecordsBefore(isoDate) {
+      this.state.transactions = this.state.transactions.filter((tx) => tx.occurredAt >= isoDate);
+      this.persist();
+    }
     async clearRecords() {
       this.state.transactions = [];
       this.state.recurringRules = [];
@@ -246,13 +251,39 @@
       this.user = null;
       this.state = emptyState();
       this.channel = null;
+      this.syncing = false;
+      this.lastLoadedAt = 0;
+      this.ready = Promise.resolve();
+    }
+    restoreSnapshot() {
+      try {
+        const raw = localStorage.getItem(SNAPSHOT_KEY);
+        if (!raw) return false;
+        const snapshot = JSON.parse(raw);
+        if (!snapshot || snapshot.userId !== this.user.id || !snapshot.state) return false;
+        this.state = { ...emptyState(), ...snapshot.state, tokens: [] };
+        return true;
+      } catch { return false; }
+    }
+    saveSnapshot() {
+      try {
+        const { tokens, ...state } = this.state;
+        localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ userId: this.user.id, savedAt: nowIso(), state }));
+      } catch {}
     }
     async init() {
       const module = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
       this.client = module.createClient(this.config.SUPABASE_URL, this.config.SUPABASE_PUBLISHABLE_KEY);
       const { data } = await this.client.auth.getSession();
       this.user = data.session ? data.session.user : null;
-      if (this.user) await this.loadAll();
+      if (this.user) {
+        const hasSnapshot = this.restoreSnapshot();
+        this.syncing = true;
+        this.ready = this.loadAll()
+          .catch((error) => { if (!hasSnapshot) throw error; })
+          .finally(() => { this.syncing = false; });
+        if (!hasSnapshot) await this.ready;
+      }
       return this;
     }
     async signIn(email, password) {
@@ -273,6 +304,7 @@
       await this.client.auth.signOut();
       this.user = null;
       this.state = emptyState();
+      localStorage.removeItem(SNAPSHOT_KEY);
     }
     async loadAll() {
       if (!this.user) return;
@@ -300,7 +332,7 @@
         };
       }
 
-      for (const key of Object.keys(TABLES)) {
+      await Promise.all(Object.keys(TABLES).map(async (key) => {
         // Supabase's Data API returns at most 1,000 rows per request by
         // default, silently. Page through with range() (stable order with
         // an id tie-breaker) so a full history import (7,463 rows) is not
@@ -319,7 +351,7 @@
           if (!data || data.length < PAGE_SIZE) break;
         }
         this.state[key] = rows.map((row) => fromRow(key, row));
-      }
+      }));
 
       if (!this.state.accounts.length && !this.state.categories.length) {
         this.state.accounts = defaultAccounts().map((a) => ({ ...a, openingBalance: 0 }));
@@ -340,6 +372,8 @@
       }));
       await this.flushQueue();
       this.subscribe();
+      this.lastLoadedAt = Date.now();
+      this.saveSnapshot();
     }
     subscribe() {
       if (this.channel || !this.user) return;
@@ -409,6 +443,13 @@
         payday: s.payday, updated_at: nowIso()
       });
       if (error) throw error;
+    }
+    async clearRecordsBefore(isoDate) {
+      const { error } = await this.client.from('transactions').delete()
+        .eq('user_id', this.user.id).lt('occurred_at', isoDate);
+      if (error) throw error;
+      this.state.transactions = this.state.transactions.filter((tx) => tx.occurredAt >= isoDate);
+      this.saveSnapshot();
     }
     async clearRecords() {
       for (const table of ['transactions', 'recurring_rules', 'merchant_rules']) {

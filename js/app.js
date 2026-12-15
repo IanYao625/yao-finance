@@ -90,7 +90,7 @@
         </nav>
         <div class="top-actions">
           <button class="mobile-settings-btn" data-view="settings" aria-label="設定">⚙ 設定</button>
-          <span class="mode-badge ${isDemo ? '' : 'live'}"><i></i>${isDemo ? '示範／本機模式' : '雲端同步'}</span>
+          <span class="mode-badge ${isDemo ? '' : 'live'}"><i></i>${isDemo ? '示範／本機模式' : store.syncing ? '同步中…' : '雲端同步'}</span>
           <span class="user-badge">${esc(store.user ? store.user.email : '')}</span>
         </div>
       </header>
@@ -719,6 +719,7 @@
             <p class="hint">模式：${store.mode === 'demo' ? '示範／本機' : 'Supabase 雲端同步'}<br>帳號：${esc(store.user ? store.user.email : '')}</p>
             <div class="notice" style="margin-top:12px">清空會刪除全部交易、固定收支與商家分類記憶，帳戶期初餘額歸零；保留帳戶、分類、月薪與預算設定。刪除後無法復原，建議先匯出 JSON 備份。</div>
             <div class="actions">
+              <button class="btn coral" data-clear-before-month>保留本月，清空以前紀錄</button>
               <button class="btn danger" data-clear-records>清空全部紀錄</button>
               ${store.mode === 'demo' ? '<button class="btn danger" data-reset-demo>重置示範資料</button>' : '<button class="btn" data-sign-out>登出</button>'}
             </div>
@@ -878,6 +879,29 @@
       }
     } catch (error) {
       show(`月薪儲存失敗：${error.message || String(error)}`);
+      if (button && document.body.contains(button)) {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+  }
+  async function clearBeforeCurrentMonth(button) {
+    const now = new Date();
+    const cutoff = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const oldCount = state().transactions.filter((tx) => tx.occurredAt < cutoff).length;
+    const keepCount = state().transactions.length - oldCount;
+    if (!oldCount) { toast('本月以前沒有紀錄需要清空'); return; }
+    if (!confirm(`確定刪除本月以前的 ${oldCount} 筆紀錄？本月 ${keepCount} 筆會保留，固定收支與帳戶設定不動。`)) return;
+    const typed = prompt('最後確認，請輸入「保留本月」：');
+    if (typed !== '保留本月') { toast('已取消'); return; }
+    const originalText = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = '清空中…'; }
+    try {
+      await store.clearRecordsBefore(cutoff);
+      toast(`已清空以前 ${oldCount} 筆，保留本月 ${keepCount} 筆`);
+      setView('accounts');
+    } catch (error) {
+      toast(`清空失敗：${error.message || String(error)}`);
       if (button && document.body.contains(button)) {
         button.disabled = false;
         button.textContent = originalText;
@@ -1124,6 +1148,7 @@
     if (!target) return;
     try {
       if (target.hasAttribute('data-save-salary')) await saveSalary(target);
+      else if (target.hasAttribute('data-clear-before-month')) await clearBeforeCurrentMonth(target);
       else if (target.hasAttribute('data-clear-records')) await clearAllRecords(target);
       else if (target.dataset.view) { tokenPlaintext = ''; setView(target.dataset.view); }
       else if (target.dataset.chartRange) { chartRange = Number(target.dataset.chartRange); render(); }
@@ -1454,7 +1479,7 @@
     }
   });
   document.addEventListener('visibilitychange', async () => {
-    if (!document.hidden && store && store.mode === 'supabase' && store.user) {
+    if (!document.hidden && store && store.mode === 'supabase' && store.user && Date.now() - (store.lastLoadedAt || 0) > 60000) {
       await store.flushQueue();
       await store.loadAll();
       render();
@@ -1473,6 +1498,7 @@
     try {
       store = await window.YaoStore.createStore();
       render();
+      if (store.ready) store.ready.then(() => render()).catch(() => {});
     } catch (error) {
       app.innerHTML = `<main class="auth-wrap"><section class="glass auth-card">
         <div class="eyebrow">YAO FINANCE</div><h1>載入失敗</h1>
