@@ -42,6 +42,7 @@
   function accountName(id) { const a = accountById(id); return a ? a.name : '未指定帳戶'; }
   function fmt(amount) { return L.money(amount, settings().currency || 'TWD'); }
   function signed(amount) { return L.signedMoney(amount, settings().currency || 'TWD'); }
+  function signedFmt(amount) { return (Number(amount) < 0 ? '−' : '') + fmt(amount); }
   function txSignedAmount(tx) {
     if (tx.type === 'income') return Number(tx.amount) || 0;
     if (tx.type === 'expense') return -(Number(tx.amount) || 0);
@@ -84,7 +85,7 @@
     const pendingCount = state().transactions.filter((t) => t.status === 'pending').length;
     return `
       <header class="topbar">
-        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE</small></span></div>
+        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v10</small></span></div>
         <nav class="nav" aria-label="主要導覽">
           ${VIEWS.map(([id, label]) => `<button data-view="${id}" class="${view === id ? 'active' : ''}">${label}${id === 'dashboard' && pendingCount ? ` · ${pendingCount}` : ''}</button>`).join('')}
         </nav>
@@ -243,13 +244,13 @@
         <h1>今天</h1>
         <div class="today-balance">
           <span>本月結餘</span>
-          <b>${fmt(totals.balance)}</b>
+          <b class="${totals.balance < 0 ? 'neg' : ''}">${signedFmt(totals.balance)}</b>
           <small>收入 ${fmt(totals.income)} · 支出 ${fmt(totals.expense)}</small>
         </div>
         <div class="today-stats">
           <div><span>今日支出</span><b class="neg">−${fmt(todayExpense)}</b></div>
           <div><span>今日收入</span><b class="pos">+${fmt(todayIncome)}</b></div>
-          <div><span>預算還剩</span><b>${fmt(budget.remaining)}</b><small>平均每天 ${fmt(budget.dailyAllowance)}</small></div>
+          <div><span>預算還剩</span><b class="${budget.remaining < 0 ? 'neg' : ''}">${signedFmt(budget.remaining)}</b><small>平均每天 ${fmt(budget.dailyAllowance)}</small></div>
           <div><span>待確認</span><b>${pending.length} 筆</b><small>${pending.length ? 'Apple Pay 收件匣' : '目前已清空'}</small></div>
         </div>
         <div class="today-actions">
@@ -294,10 +295,10 @@
       <section class="title-row">
         <div><div class="eyebrow">${esc(L.monthLabel(currentKey))}</div><h1>財務<br>總覽</h1></div>
         <div class="kpi-row">
-          <div class="kpi"><span class="kpi-icon">結</span><div><b>${fmt(totals.balance)}<span class="pill">儲蓄率 ${savingsPct}%</span></b><span>本月結餘</span></div></div>
+          <div class="kpi"><span class="kpi-icon">結</span><div><b class="${totals.balance < 0 ? 'neg' : ''}">${signedFmt(totals.balance)}<span class="pill">儲蓄率 ${savingsPct}%</span></b><span>本月結餘</span></div></div>
           <div class="kpi"><span class="kpi-icon">繳</span><div><b>${fmt(dueTotal)}</b><span>未來 30 天待繳</span></div></div>
           <div class="kpi"><span class="kpi-icon">入</span><div><b>${fmt(totals.income)}</b><span>本月收入，額外佔 ${extraRatio}%</span></div></div>
-          <div class="kpi"><span class="kpi-icon">預</span><div><b>${fmt(budget.remaining)}</b><span>預算還剩，平均每天 ${fmt(budget.dailyAllowance)}</span></div></div>
+          <div class="kpi"><span class="kpi-icon">預</span><div><b class="${budget.remaining < 0 ? 'neg' : ''}">${signedFmt(budget.remaining)}</b><span>預算還剩，平均每天 ${fmt(budget.dailyAllowance)}</span></div></div>
         </div>
       </section>
 
@@ -474,7 +475,7 @@
         <div class="kpi-row">
           <div class="kpi"><span class="kpi-icon">入</span><div><b>${fmt(totals.income)}</b><span>${esc(L.monthLabel(selectedMonth))}收入</span></div></div>
           <div class="kpi"><span class="kpi-icon">出</span><div><b>${fmt(totals.expense)}</b><span>支出</span></div></div>
-          <div class="kpi"><span class="kpi-icon">結</span><div><b>${fmt(totals.balance)}</b><span>結餘</span></div></div>
+          <div class="kpi"><span class="kpi-icon">結</span><div><b class="${totals.balance < 0 ? 'neg' : ''}">${signedFmt(totals.balance)}</b><span>結餘</span></div></div>
         </div>
       </section>
       <article class="glass panel">
