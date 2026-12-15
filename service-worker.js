@@ -1,4 +1,4 @@
-const CACHE = 'yao-finance-v1-20261215';
+const CACHE = 'yao-finance-v2-20261215-today';
 const APP_SHELL = [
   './',
   './index.html',
