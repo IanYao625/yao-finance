@@ -294,13 +294,24 @@
       }
 
       for (const key of Object.keys(TABLES)) {
-        let query = this.client.from(TABLES[key]).select('*').eq('user_id', this.user.id);
-        if (key === 'transactions') query = query.order('occurred_at', { ascending: false }).limit(5000);
-        else if (key === 'recurringRules') query = query.order('next_due', { ascending: true });
-        else if (key === 'accounts' || key === 'categories') query = query.order('sort_order', { ascending: true });
-        const { data, error } = await query;
-        if (error) throw error;
-        this.state[key] = (data || []).map((row) => fromRow(key, row));
+        // Supabase's Data API returns at most 1,000 rows per request by
+        // default, silently. Page through with range() (stable order with
+        // an id tie-breaker) so a full history import (7,463 rows) is not
+        // truncated to the newest 1,000 on reload.
+        const PAGE_SIZE = 1000;
+        const rows = [];
+        for (let from = 0; ; from += PAGE_SIZE) {
+          let query = this.client.from(TABLES[key]).select('*').eq('user_id', this.user.id);
+          if (key === 'transactions') query = query.order('occurred_at', { ascending: false }).order('id', { ascending: false });
+          else if (key === 'recurringRules') query = query.order('next_due', { ascending: true }).order('id', { ascending: true });
+          else if (key === 'accounts' || key === 'categories') query = query.order('sort_order', { ascending: true }).order('id', { ascending: true });
+          else query = query.order('id', { ascending: true });
+          const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
+          if (error) throw error;
+          rows.push(...(data || []));
+          if (!data || data.length < PAGE_SIZE) break;
+        }
+        this.state[key] = rows.map((row) => fromRow(key, row));
       }
 
       if (!this.state.accounts.length && !this.state.categories.length) {
@@ -367,9 +378,16 @@
     }
     async putMany(key, entities) {
       if (!entities.length) return;
-      const rows = entities.map((entity) => toRow(key, entity, this.user.id));
-      const { error } = await this.client.from(TABLES[key]).upsert(rows);
-      if (error) throw error;
+      // Chunk large writes (e.g. a 7,463-row CSV import) so one giant
+      // request cannot time out and lose the whole batch; upserts are
+      // idempotent, so re-running after a partial failure is safe.
+      const CHUNK_SIZE = 500;
+      for (let i = 0; i < entities.length; i += CHUNK_SIZE) {
+        const rows = entities.slice(i, i + CHUNK_SIZE)
+          .map((entity) => toRow(key, entity, this.user.id));
+        const { error } = await this.client.from(TABLES[key]).upsert(rows);
+        if (error) throw error;
+      }
     }
     async remove(key, id) {
       const { error } = await this.client.from(TABLES[key]).delete().eq('id', id).eq('user_id', this.user.id);

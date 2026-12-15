@@ -15,6 +15,7 @@
   let editingTxId = null;
   let editingRuleId = null;
   let importPreview = null;
+  let importing = false;
   let tokenPlaintext = '';
   let toastTimer = null;
   let authMode = 'signin';
@@ -893,10 +894,22 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function confirmImport() {
-    if (!importPreview) return;
+    if (!importPreview || importing) return;
+    importing = true;
+    toast(`匯入 ${importPreview.records.length} 筆中，請不要關閉畫面…`);
+    try {
+    await runImport();
+    } finally { importing = false; }
+  }
+  async function runImport() {
     const categoryByName = new Map(state().categories.map((c) => [`${c.kind}:${c.name}`, c]));
     const accountByName = new Map(state().accounts.map((a) => [a.name, a]));
     const newCategories = [], newAccounts = [], newTransactions = [];
+    // Set lookup keeps a 7,463-row import O(n); scanning the growing
+    // array for every record is O(n^2) and freezes the phone.
+    const seenDedupeKeys = new Set(
+      state().transactions.map((item) => item.dedupeKey).filter(Boolean)
+    );
     let skipped = 0;
     for (const record of importPreview.records) {
       const kind = record.type === 'income' ? 'income' : 'expense';
@@ -947,12 +960,13 @@
       };
       if (!tx.dedupeKey) tx.dedupeKey = L.dedupeKey(tx);
       const alreadyImported = record.dedupeKey
-        ? state().transactions.concat(newTransactions).some((item) => item.dedupeKey === record.dedupeKey)
+        ? seenDedupeKeys.has(record.dedupeKey)
         : L.isDuplicate(tx, state().transactions, 10);
       if (alreadyImported) {
         skipped++;
         continue;
       }
+      if (tx.dedupeKey) seenDedupeKeys.add(tx.dedupeKey);
       newTransactions.push(tx);
     }
     try {
