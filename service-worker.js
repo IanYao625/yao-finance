@@ -1,13 +1,13 @@
-const CACHE = 'yao-finance-v5-20261215-calculator';
+const CACHE = 'yao-finance-v6-20261215-network-first';
 const APP_SHELL = [
   './',
   './index.html',
-  './config.js',
+  './config.js?v=20261215-6',
   './manifest.webmanifest',
-  './css/app.css',
-  './js/logic.js',
-  './js/store.js',
-  './js/app.js',
+  './css/app.css?v=20261215-6',
+  './js/logic.js?v=20261215-6',
+  './js/store.js?v=20261215-6',
+  './js/app.js?v=20261215-6',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -48,16 +48,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Network-first for the small app shell: updates show immediately when
+  // online, cache is only the offline fallback. Cache-first made deployed
+  // fixes invisible until a second reload.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request).then((response) => {
-        if (response.ok && url.origin === self.location.origin) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      }).catch(() => cached);
-      return cached || network;
-    })
+    fetch(request).then((response) => {
+      if (response.ok && url.origin === self.location.origin) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(request, copy));
+      }
+      return response;
+    }).catch(() => caches.match(request, { ignoreSearch: true }))
   );
 });
