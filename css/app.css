@@ -151,9 +151,16 @@ select.input option{color:#123;background:#eaf7f8}
 .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .chip{border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--mut);border-radius:999px;padding:8px 12px;font-size:12px}
 .chip.active{background:rgba(85,214,242,.18);color:var(--txt);border-color:rgba(85,214,242,.58);font-weight:900}
-.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+.amount-expression{font-size:18px;color:var(--cyan);font-weight:800;word-break:break-all;margin-top:8px}
+.keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:12px}
 .key{border:1px solid var(--line-soft);background:rgba(255,255,255,.055);color:var(--txt);border-radius:16px;padding:15px;font-size:20px;font-weight:800}
 .key:active{background:rgba(85,214,242,.22)}
+.key-op{color:var(--cyan);background:rgba(85,214,242,.1)}
+.key-wide{grid-column:span 2}
+.calc-row{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:7px}
+.calc-row button{border:1px solid var(--line-soft);background:rgba(255,255,255,.07);color:var(--txt);border-radius:11px;padding:9px 2px;font-size:16px;font-weight:800}
+.amount-result{font-size:12px;color:var(--cyan);margin-top:6px;min-height:16px}
+.btn:disabled{opacity:.55;pointer-events:none}
 .calendar-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
 .calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
 .weekday{text-align:center;font-size:11px;color:var(--mut);padding:5px}
