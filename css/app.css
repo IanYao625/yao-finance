@@ -195,6 +195,19 @@ th{color:var(--mut);font-size:11px;font-weight:750}
 .flow b{display:block;color:var(--txt);font-size:12px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.09);padding:2px 6px;border-radius:7px;word-break:break-all}
 .token-box{border:1px dashed rgba(111,227,189,.45);background:rgba(111,227,189,.08);border-radius:15px;padding:14px;line-height:1.7;font-size:13px}
+.today-hero{padding:20px}
+.today-hero h1{font-size:30px}
+.today-balance{margin:16px 0 14px}
+.today-balance span{display:block;font-size:12px;color:var(--mut)}
+.today-balance b{display:block;font-size:40px;line-height:1.1;letter-spacing:-.04em;margin:3px 0}
+.today-balance small{font-size:12px;color:var(--mut)}
+.today-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.today-stats>div{border:1px solid var(--line-soft);background:rgba(255,255,255,.055);border-radius:16px;padding:13px}
+.today-stats span{display:block;font-size:11px;color:var(--mut);margin-bottom:5px}
+.today-stats b{font-size:19px}
+.today-stats small{display:block;font-size:11px;color:var(--mut);margin-top:4px}
+.today-actions{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin-top:14px}
+.today-actions .btn{padding:13px 14px;font-size:15px}
 .mobile-nav{display:none}
 .desktop-only{display:initial}
 @media(max-width:1080px){
