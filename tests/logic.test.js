@@ -129,6 +129,15 @@ test('天天記帳 CSV format maps YYYYMMDD, 收/支, salary and UUID', () => {
   assert.equal(parsed.records[1].categoryName, '月薪');
 });
 
+test('amount calculator evaluates expressions safely', () => {
+  assert.equal(L.evaluateAmountExpression('120+80'), 200);
+  assert.equal(L.evaluateAmountExpression('(120+80)×2÷4'), 100);
+  assert.equal(L.evaluateAmountExpression('1,000-250.5'), 749.5);
+  assert.equal(L.evaluateAmountExpression('120+'), null);
+  assert.equal(L.evaluateAmountExpression('120/0'), null);
+  assert.equal(L.evaluateAmountExpression('alert(1)'), null);
+});
+
 test('escapeHtml prevents user text breaking markup', () => {
   assert.equal(L.escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
 });
