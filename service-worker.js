@@ -1,4 +1,4 @@
-const CACHE = 'yao-finance-v4-20261215-settings';
+const CACHE = 'yao-finance-v5-20261215-calculator';
 const APP_SHELL = [
   './',
   './index.html',
