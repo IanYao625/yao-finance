@@ -760,8 +760,9 @@
           <div class="field"><label>狀態</label><select class="input" name="status"><option value="confirmed" ${tx.status === 'confirmed' ? 'selected' : ''}>已確認</option><option value="pending" ${tx.status === 'pending' ? 'selected' : ''}>待確認</option></select></div>
           <div class="field" style="grid-column:1/-1"><label>備註</label><input class="input" name="note" value="${esc(tx.note || '')}"></div>
           <label style="display:flex;gap:9px;align-items:center;color:var(--mut);font-size:13px"><input type="checkbox" name="excludeFromStats" ${tx.excludeFromStats ? 'checked' : ''}> 不計入收支（退款／代墊回收）</label>
+          <div class="notice" id="edit-error" style="grid-column:1/-1;display:none"></div>
           <div class="actions" style="grid-column:1/-1">
-            <button class="btn primary" type="submit">儲存</button>
+            <button class="btn primary" type="button" data-save-edit-tx>儲存</button>
             <button class="btn danger" type="button" data-delete-tx="${tx.id}">刪除</button>
             <button class="btn ghost" type="button" data-close-modal-btn>取消</button>
           </div>
@@ -798,6 +799,52 @@
     </div>`;
   }
 
+  async function saveEditedTransaction(button) {
+    const form = document.getElementById('edit-tx-form');
+    const errorBox = document.getElementById('edit-error');
+    const showError = (message) => {
+      if (errorBox) { errorBox.textContent = message; errorBox.style.display = 'block'; }
+      toast(message);
+    };
+    if (!form) { showError('找不到編輯表單，請關閉後重新開啟'); return; }
+    const data = new FormData(form);
+    const tx = state().transactions.find((t) => t.id === data.get('id'));
+    if (!tx) { showError('找不到這筆紀錄，請重新整理後再試'); return; }
+    const amount = L.evaluateAmountExpression(data.get('amount'));
+    if (amount === null || amount < 0) {
+      showError('金額算式不正確，請檢查後再儲存');
+      document.getElementById('edit-amount')?.focus();
+      return;
+    }
+    if (!data.get('date')) { showError('請選擇日期'); return; }
+    const originalText = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = '儲存中…'; }
+    if (errorBox) errorBox.style.display = 'none';
+    const before = { ...tx };
+    Object.assign(tx, {
+      type: data.get('type'), amount,
+      categoryId: data.get('categoryId') || null, accountId: data.get('accountId'),
+      toAccountId: data.get('toAccountId') || null,
+      occurredAt: new Date(`${data.get('date')}T12:00:00`).toISOString(),
+      merchant: String(data.get('merchant') || ''), note: String(data.get('note') || ''),
+      status: data.get('status'), excludeFromStats: data.get('excludeFromStats') === 'on',
+      updatedAt: new Date().toISOString()
+    });
+    try {
+      await persist('transactions', tx);
+      if (tx.merchant && tx.categoryId) await upsertMerchantRule(tx.merchant, tx.categoryId, tx.accountId);
+      editingTxId = null;
+      toast('紀錄已更新');
+      render();
+    } catch (error) {
+      Object.assign(tx, before);
+      showError(`儲存失敗：${error.message || String(error)}`);
+      if (button && document.body.contains(button)) {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+  }
   async function persist(key, entity) {
     await store.put(key, entity);
   }
@@ -1050,6 +1097,7 @@
       else if (target.dataset.saveQuick) await saveQuick(target.dataset.saveQuick);
       else if (target.dataset.markRule) await markRule(target.dataset.markRule);
       else if (target.dataset.confirmPending) await confirmPending(target.dataset.confirmPending);
+      else if (target.hasAttribute('data-save-edit-tx')) await saveEditedTransaction(target);
       else if (target.dataset.editTx) { editingTxId = target.dataset.editTx; render(); }
       else if (target.dataset.editRule) { editingRuleId = target.dataset.editRule; render(); }
       else if (target.hasAttribute('data-close-modal-btn')) { editingTxId = null; editingRuleId = null; render(); }
