@@ -95,7 +95,7 @@
       ${isDemo ? '<div class="notice info" style="margin-bottom:14px">目前是<strong>示範／本機模式</strong>：資料只存在這台裝置的瀏覽器，可完整測試。填入 Supabase 設定並登入後，才會啟用手機＋電腦同步與 Apple Pay 捷徑全自動入帳。</div>' : ''}
       ${content}
       <nav class="mobile-nav" aria-label="手機導覽">
-        <button data-view="dashboard" class="${view === 'dashboard' ? 'active' : ''}">${navIcon('dashboard')}總覽</button>
+        <button data-view="dashboard" class="${view === 'dashboard' ? 'active' : ''}">${navIcon('dashboard')}今日</button>
         <button data-view="detail" class="${view === 'detail' ? 'active' : ''}">${navIcon('detail')}明細</button>
         <button data-view="quick" class="plus" aria-label="快速記帳">+</button>
         <button data-view="payments" class="${view === 'payments' ? 'active' : ''}">${navIcon('payments')}繳費</button>
@@ -215,7 +215,65 @@
         <div class="row-amt">−${fmt(tx.amount)}<br><button class="btn small primary" style="margin-top:8px" data-confirm-pending="${tx.id}">確認</button></div>
       </article>`).join('');
   }
+  function todayView() {
+    const now = new Date();
+    const todayKey = L.dateKey(now);
+    const currentKey = L.monthKey(now);
+    const totals = L.totalsForMonth(state().transactions, currentKey);
+    const budget = L.budgetStats(state().transactions, currentKey, settings().monthlyBudget);
+    const todayTxs = state().transactions.filter((tx) => L.dateKey(tx.occurredAt) === todayKey);
+    const todayExpense = todayTxs
+      .filter((tx) => tx.type === 'expense' && L.countsInStats(tx))
+      .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+    const todayIncome = todayTxs
+      .filter((tx) => tx.type === 'income' && L.countsInStats(tx))
+      .reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0);
+    const pending = state().transactions.filter((tx) => tx.status === 'pending');
+    const nextRule = upcomingRules(1)[0];
+    const recent = state().transactions.slice()
+      .sort((a, b) => String(b.occurredAt).localeCompare(String(a.occurredAt)))
+      .slice(0, 6);
+    const weekday = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
+
+    return `
+      <section class="today-hero glass">
+        <div class="eyebrow">${esc(todayKey)} · 星期${weekday}</div>
+        <h1>今天</h1>
+        <div class="today-balance">
+          <span>本月結餘</span>
+          <b>${fmt(totals.balance)}</b>
+          <small>收入 ${fmt(totals.income)} · 支出 ${fmt(totals.expense)}</small>
+        </div>
+        <div class="today-stats">
+          <div><span>今日支出</span><b class="neg">−${fmt(todayExpense)}</b></div>
+          <div><span>今日收入</span><b class="pos">+${fmt(todayIncome)}</b></div>
+          <div><span>預算還剩</span><b>${fmt(budget.remaining)}</b><small>平均每天 ${fmt(budget.dailyAllowance)}</small></div>
+          <div><span>待確認</span><b>${pending.length} 筆</b><small>${pending.length ? 'Apple Pay 收件匣' : '目前已清空'}</small></div>
+        </div>
+        <div class="today-actions">
+          <button class="btn coral" data-view="quick">＋ 記一筆</button>
+          <button class="btn" data-view="detail">行事曆明細</button>
+        </div>
+      </section>
+
+      ${pending.length ? `
+        <section class="section">
+          <div class="panel-head"><div><h2 class="section-title">待確認</h2><div class="hint">Apple Pay 已計入支出，確認只是定案分類。</div></div></div>
+          ${pendingInbox()}
+        </section>` : ''}
+
+      <section class="glass panel section">
+        <div class="panel-head"><div><h2>下一筆固定收支</h2><div class="hint">到期前先知道，不用翻總覽。</div></div><button class="btn small" data-view="payments">全部繳費</button></div>
+        ${nextRule ? paymentCard(nextRule) : '<div class="empty">尚未設定固定繳費或固定收入。</div>'}
+      </section>
+
+      <section class="glass panel section">
+        <div class="panel-head"><div><h2>最近紀錄</h2><div class="hint">點編輯可修正分類、帳戶或金額。</div></div><button class="btn small" data-view="detail">看明細</button></div>
+        ${recent.map(transactionRow).join('') || '<div class="empty">還沒有紀錄，按上面的「記一筆」開始。</div>'}
+      </section>`;
+  }
   function dashboardView() {
+    if (window.matchMedia('(max-width: 1080px)').matches) return todayView();
     const currentKey = L.monthKey(new Date());
     const totals = L.totalsForMonth(state().transactions, currentKey);
     const budget = L.budgetStats(state().transactions, currentKey, settings().monthlyBudget);
@@ -1225,6 +1283,10 @@
       render();
     }
   });
+  const mobileHomeQuery = window.matchMedia('(max-width: 1080px)');
+  const onBreakpointChange = () => { if (view === 'dashboard') render(); };
+  if (mobileHomeQuery.addEventListener) mobileHomeQuery.addEventListener('change', onBreakpointChange);
+  else if (mobileHomeQuery.addListener) mobileHomeQuery.addListener(onBreakpointChange);
   window.addEventListener('hashchange', () => {
     const next = (location.hash || '#dashboard').replace('#', '');
     if (next && next !== view) { view = next; render(); }
