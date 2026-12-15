@@ -113,6 +113,22 @@ test('CSV export escapes quotes and includes transfer account', () => {
   assert.match(csv, /繳""卡費/);
 });
 
+test('天天記帳 CSV format maps YYYYMMDD, 收/支, salary and UUID', () => {
+  const csv = [
+    '日期,類別,大類別,金額,幣別,帳戶,成員,標籤,備註,收支區分,上次更新,UUID,發票號碼,入帳日',
+    '20261215,飲食,,140,TWD,現金,自己,,午餐,支,,uuid-expense,,',
+    '20261205,薪資,,52000,TWD,現金,自己,,,收,,uuid-salary,,'
+  ].join('\n');
+  const parsed = L.mapCSVRows(csv);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.records.length, 2);
+  assert.equal(parsed.records[0].type, 'expense');
+  assert.equal(L.dateKey(parsed.records[0].occurredAt), '2026-12-15');
+  assert.equal(parsed.records[0].dedupeKey, 'import:uuid-expense');
+  assert.equal(parsed.records[1].type, 'income');
+  assert.equal(parsed.records[1].categoryName, '月薪');
+});
+
 test('escapeHtml prevents user text breaking markup', () => {
   assert.equal(L.escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
 });
