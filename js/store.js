@@ -189,6 +189,13 @@
       this.state = seedState();
       this.persist();
     }
+    async clearRecords() {
+      this.state.transactions = [];
+      this.state.recurringRules = [];
+      this.state.merchantRules = [];
+      this.state.accounts = this.state.accounts.map((a) => ({ ...a, openingBalance: 0 }));
+      this.persist();
+    }
     async createToken(name) {
       const token = randomToken();
       const record = {
@@ -402,6 +409,19 @@
         payday: s.payday, updated_at: nowIso()
       });
       if (error) throw error;
+    }
+    async clearRecords() {
+      for (const table of ['transactions', 'recurring_rules', 'merchant_rules']) {
+        const { error } = await this.client.from(table).delete().eq('user_id', this.user.id);
+        if (error) throw error;
+      }
+      const accounts = this.state.accounts.map((a) => ({ ...a, openingBalance: 0 }));
+      if (accounts.length) await this.putMany('accounts', accounts);
+      this.state.accounts = accounts;
+      this.state.transactions = [];
+      this.state.recurringRules = [];
+      this.state.merchantRules = [];
+      localStorage.removeItem(QUEUE_KEY);
     }
     async createToken(name) {
       const { data, error } = await this.client.rpc('create_shortcut_token', { token_name: name || 'iPhone 捷徑' });

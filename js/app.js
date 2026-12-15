@@ -517,12 +517,13 @@
         <article class="glass panel">
           <div class="panel-head"><div><h2>月薪設定</h2><div class="hint">應領、扣款、實領分開，之後每月固定入帳會用實領金額。</div></div></div>
           <form id="salary-form" class="form-grid">
-            <div class="field"><label>應領金額</label><input class="input" name="salaryGross" type="number" min="0" step="1" value="${s.salaryGross}"></div>
-            <div class="field"><label>扣款（勞健保等）</label><input class="input" name="salaryDeductions" type="number" min="0" step="1" value="${s.salaryDeductions}"></div>
-            <div class="field"><label>實領金額</label><input class="input" name="salaryNet" type="number" min="0" step="1" value="${s.salaryNet}"></div>
+            <div class="field"><label>應領金額</label><input class="input" name="salaryGross" type="text" inputmode="decimal" value="${s.salaryGross}"></div>
+            <div class="field"><label>扣款（勞健保等）</label><input class="input" name="salaryDeductions" type="text" inputmode="decimal" value="${s.salaryDeductions}"></div>
+            <div class="field"><label>實領金額</label><input class="input" name="salaryNet" type="text" inputmode="decimal" value="${s.salaryNet}"></div>
             <div class="field"><label>發薪日（每月幾號）</label><input class="input" name="payday" type="number" min="1" max="31" value="${s.payday}"></div>
+            <div class="notice info" id="salary-status" style="grid-column:1/-1;display:none"></div>
             <div class="actions" style="grid-column:1/-1">
-              <button class="btn primary" type="submit">儲存月薪設定</button>
+              <button class="btn primary" type="button" data-save-salary>儲存月薪設定</button>
               <button class="btn" type="button" data-sync-salary-rule>同步到固定收入</button>
             </div>
           </form>
@@ -716,7 +717,9 @@
           <article class="glass panel">
             <div class="panel-head"><h2>帳號與資料</h2></div>
             <p class="hint">模式：${store.mode === 'demo' ? '示範／本機' : 'Supabase 雲端同步'}<br>帳號：${esc(store.user ? store.user.email : '')}</p>
+            <div class="notice" style="margin-top:12px">清空會刪除全部交易、固定收支與商家分類記憶，帳戶期初餘額歸零；保留帳戶、分類、月薪與預算設定。刪除後無法復原，建議先匯出 JSON 備份。</div>
             <div class="actions">
+              <button class="btn danger" data-clear-records>清空全部紀錄</button>
               ${store.mode === 'demo' ? '<button class="btn danger" data-reset-demo>重置示範資料</button>' : '<button class="btn" data-sign-out>登出</button>'}
             </div>
           </article>
@@ -839,6 +842,64 @@
     } catch (error) {
       Object.assign(tx, before);
       showError(`儲存失敗：${error.message || String(error)}`);
+      if (button && document.body.contains(button)) {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+  }
+  async function saveSalary(button) {
+    const form = document.getElementById('salary-form');
+    const status = document.getElementById('salary-status');
+    const show = (message) => {
+      if (status) { status.textContent = message; status.style.display = 'block'; }
+      toast(message);
+    };
+    if (!form) { show('找不到月薪表單，請重新整理'); return; }
+    const data = new FormData(form);
+    const gross = L.evaluateAmountExpression(data.get('salaryGross')) || 0;
+    const deductions = L.evaluateAmountExpression(data.get('salaryDeductions')) || 0;
+    let net = L.evaluateAmountExpression(data.get('salaryNet')) || 0;
+    if (!net && gross) net = Math.max(0, gross - deductions);
+    const originalText = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = '儲存中…'; }
+    Object.assign(settings(), {
+      salaryGross: gross, salaryDeductions: deductions, salaryNet: net,
+      payday: Math.min(31, Math.max(1, Number(data.get('payday')) || 5))
+    });
+    try {
+      await store.saveSettings();
+      show(`月薪已儲存：實領 ${fmt(net)}，每月 ${settings().payday} 日發薪`);
+      render();
+      const nextStatus = document.getElementById('salary-status');
+      if (nextStatus) {
+        nextStatus.textContent = `月薪已儲存：實領 ${fmt(net)}，每月 ${settings().payday} 日發薪`;
+        nextStatus.style.display = 'block';
+      }
+    } catch (error) {
+      show(`月薪儲存失敗：${error.message || String(error)}`);
+      if (button && document.body.contains(button)) {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    }
+  }
+  async function clearAllRecords(button) {
+    const count = state().transactions.length;
+    if (!confirm(`確定清空全部 ${count} 筆交易、固定收支與商家記憶？帳戶期初餘額也會歸零。`)) return;
+    const typed = prompt('這是最後確認。請輸入「清空」兩個字：');
+    if (typed !== '清空') { toast('已取消清空'); return; }
+    const originalText = button ? button.textContent : '';
+    if (button) { button.disabled = true; button.textContent = '清空中…'; }
+    try {
+      await store.clearRecords();
+      importPreview = null;
+      editingTxId = null;
+      editingRuleId = null;
+      toast('已清空全部紀錄，帳戶餘額歸零');
+      setView('accounts');
+    } catch (error) {
+      toast(`清空失敗：${error.message || String(error)}`);
       if (button && document.body.contains(button)) {
         button.disabled = false;
         button.textContent = originalText;
@@ -1062,7 +1123,9 @@
     }
     if (!target) return;
     try {
-      if (target.dataset.view) { tokenPlaintext = ''; setView(target.dataset.view); }
+      if (target.hasAttribute('data-save-salary')) await saveSalary(target);
+      else if (target.hasAttribute('data-clear-records')) await clearAllRecords(target);
+      else if (target.dataset.view) { tokenPlaintext = ''; setView(target.dataset.view); }
       else if (target.dataset.chartRange) { chartRange = Number(target.dataset.chartRange); render(); }
       else if (target.dataset.authMode) { authMode = target.dataset.authMode; render(); }
       else if (target.dataset.quickType) { syncQuickInputs(); quick.type = target.dataset.quickType; ensureQuickDefaults(); render(); }
