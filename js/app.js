@@ -89,6 +89,7 @@
           ${VIEWS.map(([id, label]) => `<button data-view="${id}" class="${view === id ? 'active' : ''}">${label}${id === 'dashboard' && pendingCount ? ` · ${pendingCount}` : ''}</button>`).join('')}
         </nav>
         <div class="top-actions">
+          <button class="mobile-settings-btn" data-view="settings" aria-label="設定">⚙ 設定</button>
           <span class="mode-badge ${isDemo ? '' : 'live'}"><i></i>${isDemo ? '示範／本機模式' : '雲端同步'}</span>
           <span class="user-badge">${esc(store.user ? store.user.email : '')}</span>
         </div>
