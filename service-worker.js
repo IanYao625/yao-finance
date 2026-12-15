@@ -1,13 +1,13 @@
-const CACHE = 'yao-finance-v8-20261215-clear-salary';
+const CACHE = 'yao-finance-v9-20261215-fast';
 const APP_SHELL = [
   './',
   './index.html',
-  './config.js?v=20261215-8',
+  './config.js?v=20261215-9',
   './manifest.webmanifest',
-  './css/app.css?v=20261215-8',
-  './js/logic.js?v=20261215-8',
-  './js/store.js?v=20261215-8',
-  './js/app.js?v=20261215-8',
+  './css/app.css?v=20261215-9',
+  './js/logic.js?v=20261215-9',
+  './js/store.js?v=20261215-9',
+  './js/app.js?v=20261215-9',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
