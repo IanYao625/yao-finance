@@ -365,12 +365,56 @@ d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)
 return d;
 }
 
+function evaluateAmountExpression(value) {
+const text = String(value ?? '').replace(/[,\s，]/g, '').replace(/×|x|X/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+if (!text || !/^[0-9.+\-*/()]+$/.test(text)) return null;
+let pos = 0;
+function parseExpression() {
+let result = parseTerm();
+while (text[pos] === '+' || text[pos] === '-') {
+const op = text[pos++];
+const rhs = parseTerm();
+if (rhs === null) return null;
+result = op === '+' ? result + rhs : result - rhs;
+}
+return result;
+}
+function parseTerm() {
+let result = parseFactor();
+while (text[pos] === '*' || text[pos] === '/') {
+const op = text[pos++];
+const rhs = parseFactor();
+if (rhs === null || (op === '/' && rhs === 0)) return null;
+result = op === '*' ? result * rhs : result / rhs;
+}
+return result;
+}
+function parseFactor() {
+if (text[pos] === '+') { pos++; return parseFactor(); }
+if (text[pos] === '-') { pos++; const v = parseFactor(); return v === null ? null : -v; }
+if (text[pos] === '(') {
+pos++;
+const v = parseExpression();
+if (v === null || text[pos] !== ')') return null;
+pos++;
+return v;
+}
+const match = text.slice(pos).match(/^(?:\d+(?:\.\d*)?|\.\d+)/);
+if (!match) return null;
+pos += match[0].length;
+return Number(match[0]);
+}
+const result = parseExpression();
+if (result === null || pos !== text.length || !Number.isFinite(result)) return null;
+return Math.round(result * 100) / 100;
+}
+
 return {
 pad, toDate, dateKey, monthKey, addMonths, monthLabel, money, signedMoney,
 escapeHtml, normalizeMerchant, dedupeKey, isDuplicate, countsInStats,
 totalsForMonth, monthlySeries, accountBalances, composition, budgetStats,
 advanceMonthly, nextDueFromDay, daysUntil, guessCategoryId,
 parseCSV, detectColumns, parseAmount, parseImportDate, inferType,
-mapCSVRows, toCSV, smoothPath
+mapCSVRows, toCSV, smoothPath, evaluateAmountExpression
 };
 });

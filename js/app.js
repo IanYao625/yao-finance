@@ -355,7 +355,8 @@
   function quickView() {
     ensureQuickDefaults();
     const cats = activeCategories(quick.type === 'transfer' ? 'expense' : quick.type);
-    const amountNumber = Number(quick.amount || 0);
+    const amountNumber = L.evaluateAmountExpression(quick.amount) || 0;
+    const amountExpression = /[+\-×÷*/]/.test(quick.amount) ? quick.amount : '';
     return `
       <section class="title-row">
         <div><div class="eyebrow">QUICK ADD</div><h1>花錢就記<br>三下完成</h1><p class="sub">選分類、輸入金額、儲存。帳戶會記住上次選擇，備註可不填。</p></div>
@@ -382,12 +383,13 @@
 
         <article class="glass panel amount-box">
           <span class="hint">${quick.type === 'income' ? '收入' : quick.type === 'transfer' ? '轉帳' : '支出'} · ${esc(categoryName(quick.categoryId))} · ${esc(accountName(quick.accountId))}</span>
+          ${amountExpression ? `<div class="amount-expression">${esc(amountExpression)}</div>` : ''}
           <div class="amount-display">NT$ ${amountNumber.toLocaleString('zh-TW')}</div>
           <div class="chips">
             ${activeAccounts().map((a) => `<button class="chip ${quick.accountId === a.id ? 'active' : ''}" data-quick-account="${a.id}">${esc(a.name)}</button>`).join('')}
           </div>
           <div class="keypad">
-            ${['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map((key) => `<button class="key" data-key="${key}">${key}</button>`).join('')}
+            ${['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '-', '00', '0', '.', '+', '⌫', '='].map((key) => `<button class="key ${['÷', '×', '-', '+', '='].includes(key) ? 'key-op' : ''} ${['⌫', '='].includes(key) ? 'key-wide' : ''}" data-key="${key}">${key}</button>`).join('')}
           </div>
           <div class="actions" style="display:grid;grid-template-columns:1fr 1fr">
             <button class="btn" data-save-quick="another">儲存，再記一筆</button>
@@ -746,7 +748,10 @@
           <div class="field"><label>類型</label><select class="input" name="type">
             ${[['expense', '支出'], ['income', '收入'], ['transfer', '轉帳']].map(([v, label]) => `<option value="${v}" ${tx.type === v ? 'selected' : ''}>${label}</option>`).join('')}
           </select></div>
-          <div class="field"><label>金額</label><input class="input" name="amount" type="number" min="0" step="0.01" value="${tx.amount}" required></div>
+          <div class="field"><label>金額（可直接算式，例如 120+80）</label><input class="input" id="edit-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" value="${tx.amount}" required>
+            <div class="calc-row">${['+', '-', '×', '÷', '(', ')', '⌫'].map((key) => `<button type="button" data-calc-key="${key}">${key}</button>`).join('')}</div>
+            <div class="amount-result" id="edit-amount-result">= ${fmt(tx.amount)}</div>
+          </div>
           <div class="field"><label>分類</label><select class="input" name="categoryId"><option value="">未分類</option>${activeCategories().map((c) => `<option value="${c.id}" ${tx.categoryId === c.id ? 'selected' : ''}>${esc(c.kind === 'income' ? '收入' : '支出')} · ${esc(c.name)}</option>`).join('')}</select></div>
           <div class="field"><label>帳戶</label><select class="input" name="accountId">${activeAccounts().map((a) => `<option value="${a.id}" ${tx.accountId === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
           <div class="field"><label>轉入帳戶</label><select class="input" name="toAccountId"><option value="">不適用</option>${activeAccounts().map((a) => `<option value="${a.id}" ${tx.toAccountId === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
@@ -812,7 +817,8 @@
   }
   async function saveQuick(mode) {
     syncQuickInputs();
-    const amount = Number(quick.amount || 0);
+    const amount = L.evaluateAmountExpression(quick.amount);
+    if (amount === null) { toast('金額算式不完整，先按 = 或檢查運算符號'); return; }
     if (!amount || amount <= 0) { toast('先輸入金額'); return; }
     if (!quick.accountId) { toast('請先建立帳戶'); return; }
     if (quick.type === 'transfer' && (!quick.toAccountId || quick.toAccountId === quick.accountId)) {
@@ -1015,10 +1021,30 @@
       else if (target.dataset.quickType) { syncQuickInputs(); quick.type = target.dataset.quickType; ensureQuickDefaults(); render(); }
       else if (target.dataset.quickCategory) { syncQuickInputs(); quick.categoryId = target.dataset.quickCategory; render(); }
       else if (target.dataset.quickAccount) { syncQuickInputs(); quick.accountId = target.dataset.quickAccount; ensureQuickDefaults(); render(); }
+      else if (target.dataset.calcKey) {
+        const input = document.getElementById('edit-amount');
+        if (input) {
+          if (target.dataset.calcKey === '⌫') input.value = input.value.slice(0, -1);
+          else input.value += target.dataset.calcKey;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+        }
+      }
       else if (target.dataset.key) {
         syncQuickInputs();
-        if (target.dataset.key === '⌫') quick.amount = quick.amount.slice(0, -1);
-        else if (quick.amount.length < 10) quick.amount = (quick.amount === '0' ? '' : quick.amount) + target.dataset.key;
+        const key = target.dataset.key;
+        if (key === '⌫') quick.amount = quick.amount.slice(0, -1);
+        else if (key === '=') {
+          const result = L.evaluateAmountExpression(quick.amount);
+          if (result === null) toast('算式還沒完成');
+          else quick.amount = String(result);
+        } else if (quick.amount.length < 24) {
+          if (/[+\-×÷]/.test(key) && (!quick.amount || /[+\-×÷.]$/.test(quick.amount))) {
+            if (key === '-' && !quick.amount) quick.amount = '-';
+          } else {
+            quick.amount = (quick.amount === '0' && /[0-9]/.test(key) ? '' : quick.amount) + key;
+          }
+        }
         render();
       }
       else if (target.dataset.saveQuick) await saveQuick(target.dataset.saveQuick);
@@ -1130,6 +1156,11 @@
   });
 
   document.addEventListener('input', (event) => {
+    if (event.target.id === 'edit-amount') {
+      const result = L.evaluateAmountExpression(event.target.value);
+      const el = document.getElementById('edit-amount-result');
+      if (el) el.textContent = result === null ? '算式未完成' : `= ${fmt(result)}`;
+    }
     if (event.target.id === 'search-input') {
       searchText = event.target.value;
       const cursor = event.target.selectionStart;
@@ -1159,6 +1190,9 @@
     event.preventDefault();
     const form = event.target;
     const data = new FormData(form);
+    const submitButton = form.querySelector('button[type="submit"]');
+    const originalButtonText = submitButton ? submitButton.textContent : '';
+    if (submitButton) { submitButton.disabled = true; submitButton.textContent = '儲存中…'; }
     try {
       if (form.id === 'auth-form') {
         const email = document.getElementById('auth-email').value.trim();
@@ -1242,8 +1276,14 @@
       else if (form.id === 'edit-tx-form') {
         const tx = state().transactions.find((t) => t.id === data.get('id'));
         if (!tx) return;
+        const amount = L.evaluateAmountExpression(data.get('amount'));
+        if (amount === null || amount < 0) {
+          toast('金額算式不正確，請檢查後再儲存');
+          document.getElementById('edit-amount')?.focus();
+          return;
+        }
         Object.assign(tx, {
-          type: data.get('type'), amount: Number(data.get('amount')) || 0,
+          type: data.get('type'), amount,
           categoryId: data.get('categoryId') || null, accountId: data.get('accountId'),
           toAccountId: data.get('toAccountId') || null,
           occurredAt: new Date(`${data.get('date')}T12:00:00`).toISOString(),
@@ -1275,7 +1315,12 @@
         render();
       }
     } catch (error) {
-      toast(error.message || String(error));
+      toast(`儲存失敗：${error.message || String(error)}`);
+    } finally {
+      if (submitButton && document.body.contains(submitButton)) {
+        submitButton.disabled = false;
+        submitButton.textContent = originalButtonText;
+      }
     }
   });
 
