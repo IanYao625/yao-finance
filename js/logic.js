@@ -227,14 +227,16 @@ return rows.filter((r) => r.some((cell) => String(cell).trim()!== ''));
 }
 const HEADER_ALIASES = {
 date: ['date', '日期', '時間', '交易日期', '記帳日期', '發生日期'],
-type: ['type', '類型', '收支', '收支類型', '種類'],
+type: ['type', '類型', '收支', '收支類型', '收支區分', '種類'],
 category: ['category', '分類', '類別', '科目', '項目分類'],
 account: ['account', '帳戶', '帳本帳戶', '付款帳戶', '資產帳戶'],
 toAccount: ['toaccount', 'to account', '轉入帳戶', '目標帳戶', '收款帳戶'],
 amount: ['amount', '金額', '數額', '支出金額', '收入金額', '交易金額'],
 merchant: ['merchant', '商家', '店家', '商店', '交易對象'],
 note: ['note', '備註', '說明', '描述', '項目', '名稱', 'memo', 'description'],
-tags: ['tags', '標籤']
+tags: ['tags', '標籤'],
+currency: ['currency', '幣別', '貨幣'],
+uuid: ['uuid', 'id', '唯一識別碼']
 };
 function normalizeHeader(value) {
 return String(value || '').normalize('NFKC').trim().toLowerCase().replace(/[\s_-]+/g, '');
@@ -257,7 +259,14 @@ return Number.isFinite(number)? number: NaN;
 }
 function parseImportDate(value) {
 const text = String(value || '').trim();
-let match = text.match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+let match = text.match(/^(\d{4})(\d{2})(\d{2})$/);
+if (match) {
+const [, y, m, d] = match;
+const date = new Date(Number(y), Number(m) - 1, Number(d), 12);
+if (date.getFullYear() !== Number(y) || date.getMonth() !== Number(m) - 1 || date.getDate() !== Number(d)) return null;
+return date.toISOString();
+}
+match = text.match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
 if (match) {
 const [, y, m, d, hh = '12', mm = '00'] = match;
 return new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm)).toISOString();
@@ -271,7 +280,9 @@ const parsed = new Date(text);
 return Number.isNaN(parsed.getTime())? null: parsed.toISOString();
 }
 function inferType(rawType, amount) {
-const text = String(rawType || '').toLowerCase();
+const text = String(rawType || '').trim().toLowerCase();
+if (text === '收') return 'income';
+if (text === '支') return 'expense';
 if (/transfer|轉帳|轉入|轉出/.test(text)) return 'transfer';
 if (/income|收入|薪水|薪資|入帳|收款/.test(text)) return 'income';
 if (/expense|支出|消費|付款|花費/.test(text)) return 'expense';
@@ -294,11 +305,19 @@ if (!occurredAt ||!Number.isFinite(amountRaw) || amountRaw === 0) {
 errors.push(`第 ${index + 2} 列日期或金額無法解析`);
 return;
 }
+const currency = get('currency').toUpperCase();
+if (currency && currency !== 'TWD') {
+errors.push(`第 ${index + 2} 列幣別 ${currency} 非 TWD，已略過`);
+return;
+}
 const type = inferType(get('type'), amountRaw);
+const rawCategory = get('category');
+const categoryName = type === 'income' && rawCategory === '薪資' ? '月薪' : rawCategory;
+const uuid = get('uuid');
 records.push({
 type,
 amount: Math.abs(amountRaw),
-categoryName: get('category') || (type === 'income'? '其他收入': '其他'),
+categoryName: categoryName || (type === 'income'? '其他收入': '其他'),
 accountName: get('account') || '現金',
 toAccountName: get('toAccount'),
 merchant: get('merchant'),
@@ -306,7 +325,8 @@ note: get('note'),
 tags: get('tags'),
 occurredAt,
 source: 'import',
-status: 'confirmed'
+status: 'confirmed',
+dedupeKey: uuid ? `import:${uuid}` : null
 });
 });
 return { headers, columns, records, errors};

@@ -700,7 +700,7 @@
 
           <article class="glass panel">
             <div class="panel-head"><div><h2>匯入／匯出</h2><div class="hint">支援中文與英文欄位，包含天天記帳常見的日期、類型、分類、帳戶、金額、備註。</div></div></div>
-            <div class="field"><label>選擇 CSV 檔案</label><input class="input" id="csv-file" type="file" accept=".csv,text/csv"></div>
+            <div class="field"><label>選擇 CSV 檔案</label><input class="input" id="csv-file" type="file" accept=".csv,.txt,text/csv,text/plain"></div>
             ${importPreview ? importPreviewView() : '<p class="hint" style="margin-top:12px">匯入前會先預覽並自動跳過重複紀錄，不會直接覆蓋資料。</p>'}
             <div class="actions">
               <button class="btn" data-export-csv>匯出 CSV</button>
@@ -912,8 +912,11 @@
       }
       let account = accountByName.get(record.accountName);
       if (!account) {
+        const inferredType = /信用卡|credit/i.test(record.accountName) ? 'credit_card'
+          : /銀行|bank/i.test(record.accountName) ? 'bank'
+          : /現金|cash/i.test(record.accountName) ? 'cash' : 'other';
         account = {
-          id: window.YaoStore.uid(), name: record.accountName, type: 'other',
+          id: window.YaoStore.uid(), name: record.accountName, type: inferredType,
           openingBalance: 0, creditLimit: null, dueDay: null, archived: false,
           sortOrder: state().accounts.length + newAccounts.length
         };
@@ -940,10 +943,13 @@
         merchant: record.merchant || '', note: record.note || '',
         occurredAt: record.occurredAt, status: 'confirmed', source: 'import',
         excludeFromStats: false, tags: record.tags || '',
-        dedupeKey: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+        dedupeKey: record.dedupeKey || null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
       };
-      tx.dedupeKey = L.dedupeKey(tx);
-      if (L.isDuplicate(tx, state().transactions.concat(newTransactions), 10)) {
+      if (!tx.dedupeKey) tx.dedupeKey = L.dedupeKey(tx);
+      const alreadyImported = record.dedupeKey
+        ? state().transactions.concat(newTransactions).some((item) => item.dedupeKey === record.dedupeKey)
+        : L.isDuplicate(tx, state().transactions, 10);
+      if (alreadyImported) {
         skipped++;
         continue;
       }
