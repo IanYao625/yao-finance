@@ -50,6 +50,7 @@ a{color:var(--cyan)}
 .nav button:hover{color:var(--txt)}
 .nav button.active{background:linear-gradient(145deg,#6fd8ef,#43b9dc);color:#04303c;font-weight:900;box-shadow:0 8px 20px rgba(67,185,220,.28)}
 .top-actions{display:flex;align-items:center;gap:9px}
+.mobile-settings-btn{display:none;padding:9px 13px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.08);color:var(--txt);font-size:13px;font-weight:700;white-space:nowrap}
 .mode-badge,.user-badge{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.06);font-size:12px;color:var(--mut);white-space:nowrap}
 .mode-badge i{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px var(--gold)}
 .mode-badge.live i{background:var(--green);box-shadow:0 0 14px var(--green)}
@@ -232,6 +233,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255
   #app{padding:15px 14px 34px}
   h1{font-size:28px}
   .top-actions .user-badge{display:none}
+  .mobile-settings-btn{display:block}
   .title-row{gap:16px}
   .kpi-row{gap:15px}
   .kpi b{font-size:15px}
