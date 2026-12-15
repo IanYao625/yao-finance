@@ -169,6 +169,27 @@ create policy "shortcut tokens own metadata" on public.shortcut_tokens
   for select to authenticated
   using (user_id = auth.uid());
 
+-- Table privileges for the Data API. RLS policies above still restrict
+-- authenticated users to their own rows; anon gets no table access.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.profiles,
+  public.accounts,
+  public.categories,
+  public.transactions,
+  public.recurring_rules,
+  public.merchant_rules
+to authenticated;
+revoke truncate, references, trigger on
+  public.profiles,
+  public.accounts,
+  public.categories,
+  public.transactions,
+  public.recurring_rules,
+  public.merchant_rules,
+  public.shortcut_tokens
+from authenticated;
+
 -- Prevent authenticated clients from reading token hashes through PostgREST.
 revoke select on public.shortcut_tokens from authenticated;
 grant select (id, user_id, name, token_prefix, last_used_at, revoked_at, created_at)
