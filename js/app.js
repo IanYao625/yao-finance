@@ -86,7 +86,7 @@
     const pendingCount = state().transactions.filter((t) => t.status === 'pending').length;
     return `
       <header class="topbar">
-        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v12</small></span></div>
+        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v13</small></span></div>
         <nav class="nav" aria-label="主要導覽">
           ${VIEWS.map(([id, label]) => `<button data-view="${id}" class="${view === id ? 'active' : ''}">${label}${id === 'dashboard' && pendingCount ? ` · ${pendingCount}` : ''}</button>`).join('')}
         </nav>
@@ -608,7 +608,7 @@
         </section>
         <section class="glass panel section">
           <div class="panel-head"><h2>這個帳戶的每一筆</h2><span class="hint">由新到舊</span></div>
-          ${txs.length ? txs.map(txRow).join('') : '<div class="empty">這個帳戶目前沒有紀錄。</div>'}
+          ${txs.length ? txs.map(transactionRow).join('') : '<div class="empty">這個帳戶目前沒有紀錄。</div>'}
         </section>`;
     }
     const assets = balances.filter((a) => a.balance > 0).reduce((s, a) => s + a.balance, 0);
