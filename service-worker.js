@@ -1,13 +1,13 @@
-const CACHE = 'yao-finance-v13-20261216-account-fix';
+const CACHE = 'yao-finance-v14-20261216-direct-save';
 const APP_SHELL = [
   './',
   './index.html',
-  './config.js?v=20261216-13',
+  './config.js?v=20261216-14',
   './manifest.webmanifest',
-  './css/app.css?v=20261216-13',
-  './js/logic.js?v=20261216-13',
-  './js/store.js?v=20261216-13',
-  './js/app.js?v=20261216-13',
+  './css/app.css?v=20261216-14',
+  './js/logic.js?v=20261216-14',
+  './js/store.js?v=20261216-14',
+  './js/app.js?v=20261216-14',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
