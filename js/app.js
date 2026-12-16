@@ -14,6 +14,7 @@
   let searchText = '';
   let editingTxId = null;
   let editingRuleId = null;
+  let selectedAccountId = null;
   let importPreview = null;
   let importing = false;
   let tokenPlaintext = '';
@@ -85,7 +86,7 @@
     const pendingCount = state().transactions.filter((t) => t.status === 'pending').length;
     return `
       <header class="topbar">
-        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v10</small></span></div>
+        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v11</small></span></div>
         <nav class="nav" aria-label="主要導覽">
           ${VIEWS.map(([id, label]) => `<button data-view="${id}" class="${view === id ? 'active' : ''}">${label}${id === 'dashboard' && pendingCount ? ` · ${pendingCount}` : ''}</button>`).join('')}
         </nav>
@@ -594,6 +595,22 @@
 
   function accountsView() {
     const balances = L.accountBalances(activeAccounts(), state().transactions);
+    const selected = balances.find((a) => a.id === selectedAccountId);
+    if (selected) {
+      const txs = state().transactions
+        .filter((tx) => tx.accountId === selected.id || tx.toAccountId === selected.id)
+        .sort((a, b) => String(b.occurredAt).localeCompare(String(a.occurredAt)));
+      return `
+        <section class="title-row">
+          <div><div class="eyebrow">ACCOUNT DETAIL</div><h1>${esc(selected.name)}</h1>
+          <p class="sub">目前餘額 ${selected.balance < 0 ? '−' : ''}${fmt(selected.balance)}，共 ${txs.length} 筆。點每筆右邊「編輯」就能改金額、分類、帳戶或刪除。</p></div>
+          <div class="actions"><button class="btn" data-account-back>← 回帳戶</button><button class="btn primary" data-quick-account-jump="${selected.id}">用此帳戶記帳</button></div>
+        </section>
+        <section class="glass panel section">
+          <div class="panel-head"><h2>這個帳戶的每一筆</h2><span class="hint">由新到舊</span></div>
+          ${txs.length ? txs.map(txRow).join('') : '<div class="empty">這個帳戶目前沒有紀錄。</div>'}
+        </section>`;
+    }
     const assets = balances.filter((a) => a.balance > 0).reduce((s, a) => s + a.balance, 0);
     const liabilities = balances.filter((a) => a.balance < 0).reduce((s, a) => s + Math.abs(a.balance), 0);
     const typeLabels = { bank: '銀行', cash: '現金', credit_card: '信用卡', ewallet: '電子支付', transit: '交通票證', investment: '投資', other: '其他' };
@@ -609,11 +626,11 @@
       <section class="account-grid">
         ${balances.map((account) => {
           const due = account.type === 'credit_card' && account.balance < 0 ? Math.abs(account.balance) : 0;
-          return `<article class="glass account-card">
+          return `<article class="glass account-card clickable" data-account-detail="${account.id}" title="點我看明細">
             <span>${esc(typeLabels[account.type] || account.type)}</span>
             <b class="${account.balance < 0 ? 'neg' : ''}">${account.balance < 0 ? '−' : ''}${fmt(account.balance)}</b>
             <small>${esc(account.name)}${account.creditLimit ? `<br>信用額度 ${fmt(account.creditLimit)}` : ''}${account.dueDay ? `<br>每月 ${account.dueDay} 日繳款` : ''}${due ? `<br><span class="gold">待繳 ${fmt(due)}</span>` : ''}</small>
-            <div class="actions"><button class="btn small" data-edit-account="${account.id}">編輯</button><button class="btn small" data-quick-account-jump="${account.id}">用此帳戶記帳</button></div>
+            <div class="actions"><button class="btn small primary" data-account-detail-btn="${account.id}">看明細</button><button class="btn small" data-edit-account="${account.id}">編輯</button><button class="btn small" data-quick-account-jump="${account.id}">用此帳戶記帳</button></div>
           </article>`;
         }).join('')}
       </section>
@@ -1146,12 +1163,16 @@
     if (event.target.matches('[data-close-modal]')) {
       editingTxId = null; editingRuleId = null; render(); return;
     }
-    if (!target) return;
+    if (!target) {
+      const card = event.target.closest('[data-account-detail]');
+      if (card) { selectedAccountId = card.dataset.accountDetail; render(); window.scrollTo({ top: 0 }); }
+      return;
+    }
     try {
       if (target.hasAttribute('data-save-salary')) await saveSalary(target);
       else if (target.hasAttribute('data-clear-before-month')) await clearBeforeCurrentMonth(target);
       else if (target.hasAttribute('data-clear-records')) await clearAllRecords(target);
-      else if (target.dataset.view) { tokenPlaintext = ''; setView(target.dataset.view); }
+      else if (target.dataset.view) { tokenPlaintext = ''; if (target.dataset.view === 'accounts') selectedAccountId = null; setView(target.dataset.view); }
       else if (target.dataset.chartRange) { chartRange = Number(target.dataset.chartRange); render(); }
       else if (target.dataset.authMode) { authMode = target.dataset.authMode; render(); }
       else if (target.dataset.quickType) { syncQuickInputs(); quick.type = target.dataset.quickType; ensureQuickDefaults(); render(); }
@@ -1217,6 +1238,8 @@
       else if (target.dataset.quickForDate) { quick.date = target.dataset.quickForDate; setView('quick'); }
       else if (target.hasAttribute('data-quick-income')) { quick.type = 'income'; ensureQuickDefaults(); setView('quick'); }
       else if (target.hasAttribute('data-quick-transfer')) { quick.type = 'transfer'; ensureQuickDefaults(); setView('quick'); }
+      else if (target.dataset.accountDetailBtn) { selectedAccountId = target.dataset.accountDetailBtn; render(); window.scrollTo({ top: 0 }); }
+      else if (target.hasAttribute('data-account-back')) { selectedAccountId = null; render(); }
       else if (target.dataset.quickAccountJump) { quick.accountId = target.dataset.quickAccountJump; setView('quick'); }
       else if (target.dataset.editAccount) {
         const account = accountById(target.dataset.editAccount);
