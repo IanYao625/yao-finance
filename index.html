@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm">
-  <link rel="stylesheet" href="css/app.css?v=20261216-11">
+  <link rel="stylesheet" href="css/app.css?v=20261216-12">
 </head>
 <body>
   <div id="app" aria-live="polite">
@@ -26,14 +26,14 @@
     </main>
   </div>
   <noscript>Yao Finance 需要啟用 JavaScript 才能記帳。</noscript>
-  <script src="config.js?v=20261216-11"></script>
-  <script src="js/logic.js?v=20261216-11"></script>
-  <script src="js/store.js?v=20261216-11"></script>
-  <script src="js/app.js?v=20261216-11"></script>
+  <script src="config.js?v=20261216-12"></script>
+  <script src="js/logic.js?v=20261216-12"></script>
+  <script src="js/store.js?v=20261216-12"></script>
+  <script src="js/app.js?v=20261216-12"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./service-worker.js?v=20261216-11')
+        navigator.serviceWorker.register('./service-worker.js?v=20261216-12')
           .then((registration) => registration.update())
           .catch(() => {});
       });
