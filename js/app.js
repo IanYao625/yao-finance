@@ -58,12 +58,16 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.remove(), 2600);
   }
+  function defaultAccount() {
+    const accounts = activeAccounts();
+    return accounts.find((a) => a.name === '現金') || accounts.find((a) => a.type === 'cash') || accounts[0];
+  }
   function ensureQuickDefaults() {
     const cats = activeCategories(quick.type === 'transfer' ? 'expense' : quick.type);
     if (!cats.some((c) => c.id === quick.categoryId)) quick.categoryId = cats[0] ? cats[0].id : null;
     const accounts = activeAccounts();
     if (!accounts.some((a) => a.id === quick.accountId)) {
-      const preferred = accounts.find((a) => a.type === 'credit_card') || accounts[0];
+      const preferred = defaultAccount();
       quick.accountId = preferred ? preferred.id : null;
     }
     if (!accounts.some((a) => a.id === quick.toAccountId) || quick.toAccountId === quick.accountId) {
@@ -86,7 +90,7 @@
     const pendingCount = state().transactions.filter((t) => t.status === 'pending').length;
     return `
       <header class="topbar">
-        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v13</small></span></div>
+        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v14</small></span></div>
         <nav class="nav" aria-label="主要導覽">
           ${VIEWS.map(([id, label]) => `<button data-view="${id}" class="${view === id ? 'active' : ''}">${label}${id === 'dashboard' && pendingCount ? ` · ${pendingCount}` : ''}</button>`).join('')}
         </nav>
@@ -574,11 +578,11 @@
             <div class="field"><label>金額</label><input class="input" name="amount" type="number" min="0" step="1" required></div>
             <div class="field"><label>每月幾號</label><input class="input" name="dayOfMonth" type="number" min="1" max="31" value="1" required></div>
             <div class="field"><label>分類</label><select class="input" name="categoryId">${activeCategories().map((c) => `<option value="${c.id}">${esc(c.kind === 'income' ? '收入' : '支出')} · ${esc(c.name)}</option>`).join('')}</select></div>
-            <div class="field"><label>帳戶</label><select class="input" name="accountId">${activeAccounts().map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>帳戶</label><select class="input" name="accountId">${activeAccounts().map((a) => `<option value="${a.id}" ${a.id === defaultAccount()?.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
             <div class="field"><label>轉入帳戶（轉帳才需要）</label><select class="input" name="toAccountId"><option value="">不適用</option>${activeAccounts().map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></div>
             <div class="field"><label>提前提醒天數</label><input class="input" name="remindDays" type="number" min="0" max="30" value="3"></div>
             <div class="field" style="grid-column:1/-1"><label>備註</label><input class="input" name="note" placeholder="例如：金額不固定、自動扣款"></div>
-            <div class="actions" style="grid-column:1/-1"><button class="btn primary" type="submit">新增固定收支</button></div>
+            <div class="actions" style="grid-column:1/-1"><button class="btn primary" type="button" data-direct-save>新增固定收支</button></div>
           </form>
         </article>
         <article class="glass panel">
@@ -646,7 +650,7 @@
             <div class="field"><label>期初餘額</label><input class="input" name="openingBalance" id="account-opening" type="number" step="1" value="0"></div>
             <div class="field"><label>信用額度（信用卡）</label><input class="input" name="creditLimit" id="account-limit" type="number" min="0" step="1"></div>
             <div class="field"><label>繳款日（每月幾號）</label><input class="input" name="dueDay" id="account-due" type="number" min="1" max="31"></div>
-            <div class="actions" style="grid-column:1/-1"><button class="btn primary" type="submit">儲存帳戶</button><button class="btn ghost" type="button" data-reset-account-form>清除</button></div>
+            <div class="actions" style="grid-column:1/-1"><button class="btn primary" type="button" data-direct-save>儲存帳戶</button><button class="btn ghost" type="button" data-reset-account-form>清除</button></div>
           </form>
         </article>
         <article class="glass panel">
@@ -677,7 +681,7 @@
           <form id="settings-form" class="form-grid">
             <div class="field"><label>顯示名稱</label><input class="input" name="displayName" value="${esc(s.displayName || '')}"></div>
             <div class="field"><label>每月支出預算</label><input class="input" name="monthlyBudget" type="number" min="0" step="1" value="${s.monthlyBudget}"></div>
-            <div class="actions" style="grid-column:1/-1"><button class="btn primary" type="submit">儲存設定</button></div>
+            <div class="actions" style="grid-column:1/-1"><button class="btn primary" type="button" data-direct-save>儲存設定</button></div>
           </form>
           <div class="section">
             <div class="panel-head"><h2>分類管理</h2><span class="hint">封存後不顯示在快速記帳</span></div>
@@ -686,7 +690,7 @@
               <div class="field"><label>類型</label><select class="input" name="kind"><option value="expense">支出</option><option value="income">收入</option></select></div>
               <div class="field"><label>圖示字</label><input class="input" name="icon" maxlength="2" placeholder="例：寵"></div>
               <div class="field"><label>顏色</label><input class="input" name="color" type="color" value="#55d6f2"></div>
-              <div class="actions" style="grid-column:1/-1"><button class="btn" type="submit">新增分類</button></div>
+              <div class="actions" style="grid-column:1/-1"><button class="btn" type="button" data-direct-save>新增分類</button></div>
             </form>
             <div style="margin-top:10px">
               ${state().categories.slice().sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0)).map((c) => `
@@ -812,7 +816,7 @@
           <div class="field"><label>備註</label><input class="input" name="note" value="${esc(rule.note || '')}"></div>
           <label style="display:flex;gap:9px;align-items:center;color:var(--mut);font-size:13px"><input type="checkbox" name="active" ${rule.active !== false ? 'checked' : ''}> 啟用</label>
           <div class="actions" style="grid-column:1/-1">
-            <button class="btn primary" type="submit">儲存</button>
+            <button class="btn primary" type="button" data-direct-save>儲存</button>
             <button class="btn danger" type="button" data-delete-rule="${rule.id}">刪除規則</button>
             <button class="btn ghost" type="button" data-close-modal-btn>取消</button>
           </div>
@@ -975,7 +979,7 @@
     const category = state().categories.find((c) => c.name === '月薪');
     const existing = state().transactions.find((tx) => tx.type === 'income' && tx.categoryId === category?.id && L.monthKey(tx.occurredAt) === key);
     if (existing && !confirm(`本月已經有一筆月薪 ${fmt(existing.amount)}，確定再記一筆 ${fmt(net)}？`)) return;
-    const bank = state().accounts.find((a) => a.type === 'bank') || activeAccounts()[0];
+    const bank = defaultAccount();
     const day = Math.min(s.payday || 5, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
     const occurredAt = new Date(now.getFullYear(), now.getMonth(), day, 12).toISOString();
     const tx = {
@@ -1201,7 +1205,8 @@
       return;
     }
     try {
-      if (target.hasAttribute('data-save-salary')) await saveSalary(target);
+      if (target.hasAttribute('data-direct-save')) { const f = target.closest('form'); if (f) await handleFormSave(f, target); }
+      else if (target.hasAttribute('data-save-salary')) await saveSalary(target);
       else if (target.hasAttribute('data-record-salary')) await recordMonthSalary(target);
       else if (target.hasAttribute('data-clear-before-month')) await clearBeforeCurrentMonth(target);
       else if (target.hasAttribute('data-clear-records')) await clearAllRecords(target);
@@ -1292,12 +1297,13 @@
         const s = settings();
         let rule = state().recurringRules.find((r) => r.type === 'income' && /月薪|薪水/.test(r.title));
         const salaryCategory = state().categories.find((c) => c.name === '月薪');
-        const bank = state().accounts.find((a) => a.type === 'bank') || activeAccounts()[0];
+        const bank = defaultAccount();
         if (!rule) {
           rule = { id: window.YaoStore.uid(), title: '月薪入帳', type: 'income', categoryId: salaryCategory?.id || null, accountId: bank?.id, toAccountId: null, remindDays: 1, active: true, note: '' };
           state().recurringRules.push(rule);
         }
         rule.amount = Number(s.salaryNet) || 0;
+        rule.accountId = defaultAccount()?.id;
         rule.dayOfMonth = Number(s.payday) || 5;
         rule.nextDue = L.nextDueFromDay(rule.dayOfMonth);
         await persist('recurringRules', rule);
@@ -1391,11 +1397,9 @@
     }
   });
 
-  document.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const form = event.target;
+  async function handleFormSave(form, clickedButton) {
     const data = new FormData(form);
-    const submitButton = form.querySelector('button[type="submit"]');
+    const submitButton = clickedButton || form.querySelector('button[type="submit"]');
     const originalButtonText = submitButton ? submitButton.textContent : '';
     if (submitButton) { submitButton.disabled = true; submitButton.textContent = '儲存中…'; }
     try {
@@ -1527,6 +1531,10 @@
         submitButton.textContent = originalButtonText;
       }
     }
+  }
+  document.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await handleFormSave(event.target, null);
   });
 
   let remoteTimer = null;
