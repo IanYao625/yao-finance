@@ -270,3 +270,5 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+.account-card.clickable{cursor:pointer}.account-card.clickable:hover{border-color:rgba(126,231,226,.55)}
