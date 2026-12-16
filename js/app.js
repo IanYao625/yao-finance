@@ -86,7 +86,7 @@
     const pendingCount = state().transactions.filter((t) => t.status === 'pending').length;
     return `
       <header class="topbar">
-        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v11</small></span></div>
+        <div class="logo"><span class="logo-mark">NT</span><span>Yao Finance<small>PERSONAL FINANCE · v12</small></span></div>
         <nav class="nav" aria-label="主要導覽">
           ${VIEWS.map(([id, label]) => `<button data-view="${id}" class="${view === id ? 'active' : ''}">${label}${id === 'dashboard' && pendingCount ? ` · ${pendingCount}` : ''}</button>`).join('')}
         </nav>
@@ -519,14 +519,14 @@
         <article class="glass panel">
           <div class="panel-head"><div><h2>月薪設定</h2><div class="hint">應領、扣款、實領分開，之後每月固定入帳會用實領金額。</div></div></div>
           <form id="salary-form" class="form-grid">
-            <div class="field"><label>應領金額</label><input class="input" name="salaryGross" type="text" inputmode="decimal" value="${s.salaryGross}"></div>
-            <div class="field"><label>扣款（勞健保等）</label><input class="input" name="salaryDeductions" type="text" inputmode="decimal" value="${s.salaryDeductions}"></div>
-            <div class="field"><label>實領金額</label><input class="input" name="salaryNet" type="text" inputmode="decimal" value="${s.salaryNet}"></div>
+            <div class="field"><label>應領金額</label><input class="input" id="salary-gross" name="salaryGross" type="text" inputmode="decimal" value="${s.salaryGross}"></div>
+            <div class="field"><label>扣款（勞健保等）</label><input class="input" id="salary-deductions" name="salaryDeductions" type="text" inputmode="decimal" value="${s.salaryDeductions}"></div>
+            <div class="field"><label>實領金額</label><input class="input" id="salary-net" name="salaryNet" type="text" inputmode="decimal" value="${s.salaryNet}" placeholder="自動計算"><small class="hint" id="salary-net-hint"></small></div>
             <div class="field"><label>發薪日（每月幾號）</label><input class="input" name="payday" type="number" min="1" max="31" value="${s.payday}"></div>
             <div class="notice info" id="salary-status" style="grid-column:1/-1;display:none"></div>
             <div class="actions" style="grid-column:1/-1">
               <button class="btn primary" type="button" data-save-salary>儲存月薪設定</button>
-              <button class="btn" type="button" data-sync-salary-rule>同步到固定收入</button>
+              <button class="btn coral" type="button" data-record-salary>記入本月薪資</button><button class="btn" type="button" data-sync-salary-rule>同步到固定收入</button>
             </div>
           </form>
           <div class="notice info" style="margin-top:16px">實領建議填實際入帳金額。加班費若隨薪水一起發，建議另外記一筆「加班費」，才看得出額外收入佔比。</div>
@@ -965,6 +965,38 @@
     }
     await persist('merchantRules', rule);
   }
+  async function recordMonthSalary(button) {
+    await saveSalary(null);
+    const s = settings();
+    const net = Number(s.salaryNet) || 0;
+    if (!net) { toast('先填應領金額，實領算出來才能記入'); return; }
+    const now = new Date();
+    const key = L.monthKey(now);
+    const category = state().categories.find((c) => c.name === '月薪');
+    const existing = state().transactions.find((tx) => tx.type === 'income' && tx.categoryId === category?.id && L.monthKey(tx.occurredAt) === key);
+    if (existing && !confirm(`本月已經有一筆月薪 ${fmt(existing.amount)}，確定再記一筆 ${fmt(net)}？`)) return;
+    const bank = state().accounts.find((a) => a.type === 'bank') || activeAccounts()[0];
+    const day = Math.min(s.payday || 5, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate());
+    const occurredAt = new Date(now.getFullYear(), now.getMonth(), day, 12).toISOString();
+    const tx = {
+      id: window.YaoStore.uid(), type: 'income', amount: net,
+      categoryId: category?.id || null, accountId: bank?.id, toAccountId: null,
+      merchant: '', note: '月薪', occurredAt, status: 'confirmed', source: 'manual',
+      excludeFromStats: false, dedupeKey: null, tags: '',
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+    };
+    if (button) { button.disabled = true; button.textContent = '記入中…'; }
+    state().transactions.unshift(tx);
+    try {
+      await persist('transactions', tx);
+      toast(`已記入本月薪資 ${fmt(net)}（${now.getMonth() + 1}/${day}）`);
+      render();
+    } catch (error) {
+      state().transactions = state().transactions.filter((t) => t.id !== tx.id);
+      toast(`記入失敗：${error.message || String(error)}`);
+      render();
+    }
+  }
   async function saveQuick(mode) {
     syncQuickInputs();
     const amount = L.evaluateAmountExpression(quick.amount);
@@ -1170,6 +1202,7 @@
     }
     try {
       if (target.hasAttribute('data-save-salary')) await saveSalary(target);
+      else if (target.hasAttribute('data-record-salary')) await recordMonthSalary(target);
       else if (target.hasAttribute('data-clear-before-month')) await clearBeforeCurrentMonth(target);
       else if (target.hasAttribute('data-clear-records')) await clearAllRecords(target);
       else if (target.dataset.view) { tokenPlaintext = ''; if (target.dataset.view === 'accounts') selectedAccountId = null; setView(target.dataset.view); }
@@ -1320,6 +1353,18 @@
       const result = L.evaluateAmountExpression(event.target.value);
       const el = document.getElementById('edit-amount-result');
       if (el) el.textContent = result === null ? '算式未完成' : `= ${fmt(result)}`;
+    }
+    if (['salary-gross', 'salary-deductions', 'salary-net'].includes(event.target.id)) {
+      const grossEl = document.getElementById('salary-gross');
+      const dedEl = document.getElementById('salary-deductions');
+      const netEl = document.getElementById('salary-net');
+      const hint = document.getElementById('salary-net-hint');
+      if (event.target.id === 'salary-net') netEl.dataset.manual = netEl.value.trim() ? '1' : '';
+      const gross = L.evaluateAmountExpression(grossEl.value) || 0;
+      const ded = L.evaluateAmountExpression(dedEl.value) || 0;
+      const auto = Math.max(0, gross - ded);
+      if (!netEl.dataset.manual) netEl.value = auto || '';
+      if (hint) hint.textContent = gross ? `應領 − 扣款 = ${fmt(auto)}，實領不同可直接改` : '';
     }
     if (event.target.id === 'search-input') {
       searchText = event.target.value;
